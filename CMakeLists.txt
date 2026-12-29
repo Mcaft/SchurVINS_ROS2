@@ -21,7 +21,23 @@ find_package(yaml-cpp REQUIRED)
 find_package(glog REQUIRED)
 find_package(gflags REQUIRED)
 find_package(Threads REQUIRED)
+find_package(Ceres REQUIRED)
 include(cmake/Dependencies.cmake)
+# ---- DBoW2 (loop closing; source under svo_online_loopclosing/thirdparty/DBoW2) ----
+set(DBOW2_DIR ${CMAKE_CURRENT_SOURCE_DIR}/svo_online_loopclosing/thirdparty/DBoW2)
+add_library(schurvins_dbow2 STATIC
+  ${DBOW2_DIR}/src/BowVector.cpp
+  ${DBOW2_DIR}/src/FBrief.cpp
+  ${DBOW2_DIR}/src/FORB.cpp
+  ${DBOW2_DIR}/src/FeatureVector.cpp
+  ${DBOW2_DIR}/src/QueryResults.cpp
+  ${DBOW2_DIR}/src/ScoringObject.cpp
+)
+target_include_directories(schurvins_dbow2 PUBLIC
+  ${DBOW2_DIR}/include ${DBOW2_DIR}/include/DBoW2 ${OpenCV_INCLUDE_DIRS})
+target_link_libraries(schurvins_dbow2 PUBLIC ${OpenCV_LIBS})
+set_target_properties(schurvins_dbow2 PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
 add_library(schurvins_core STATIC
   rpg_common/src/fs.cpp
   vikit/vikit_common/src/homography.cpp
@@ -70,9 +86,15 @@ add_library(schurvins_core STATIC
   svo/src/imu_handler.cpp
   svo/src/stereo_triangulation.cpp
   svo/src/io.cpp
+  svo_pgo/src/pgo.cpp
+  svo_online_loopclosing/src/bow.cpp
+  svo_online_loopclosing/src/geometric_verification.cpp
+  svo_online_loopclosing/src/loop_closing.cpp
+  svo_online_loopclosing/src/read_file.cpp
+  svo_online_loopclosing/src/map_alignment.cpp
  )
 set_target_properties(schurvins_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
-target_compile_definitions(schurvins_core PUBLIC SVO_USE_OPENGV SVO_DEPTHFILTER_IN_REPROJECTOR)
+target_compile_definitions(schurvins_core PUBLIC SVO_USE_OPENGV SVO_DEPTHFILTER_IN_REPROJECTOR SVO_LOOP_CLOSING)
 target_include_directories(schurvins_core PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/rpg_common/include>)
 target_include_directories(schurvins_core PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/vikit/vikit_common/include>)
 target_include_directories(schurvins_core PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/vikit/vikit_cameras/include>)
@@ -83,8 +105,10 @@ target_include_directories(schurvins_core PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRE
 target_include_directories(schurvins_core PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/svo_img_align/include>)
 target_include_directories(schurvins_core PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/svo_vio_common/include>)
 target_include_directories(schurvins_core PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/svo/include>)
+target_include_directories(schurvins_core PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/svo_pgo/include>)
+target_include_directories(schurvins_core PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/svo_online_loopclosing/include>)
 target_include_directories(schurvins_core PUBLIC ${minkindr_SOURCE_DIR}/minkindr/include ${OpenCV_INCLUDE_DIRS})
-target_link_libraries(schurvins_core PUBLIC Eigen3::Eigen glog::glog gflags yaml-cpp ${OpenCV_LIBS} Threads::Threads schurvins_fast opengv)
+target_link_libraries(schurvins_core PUBLIC Eigen3::Eigen glog::glog gflags yaml-cpp ${OpenCV_LIBS} Threads::Threads schurvins_fast opengv schurvins_dbow2 Ceres::ceres)
 add_executable(svo_node ros2/src/node.cpp ros2/src/factory.cpp ros2/src/visualization.cpp)
 target_include_directories(svo_node PRIVATE ros2/include)
 target_link_libraries(svo_node schurvins_core)

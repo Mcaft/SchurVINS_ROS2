@@ -9,6 +9,10 @@
 #include <svo/frame_handler_mono.h>
 #include <svo/frame_handler_stereo.h>
 #include <schurvins/parameters.hpp>
+#ifdef SVO_LOOP_CLOSING
+#include <svo/online_loopclosing/loop_closing.h>
+#include <svo/online_loopclosing/map_alignment.h>
+#endif
 
 #include <yaml-cpp/yaml.h>
 
@@ -289,6 +293,53 @@ FrameHandlerStereo::Ptr makeStereo(rclcpp::Node& pnh, const CameraBundlePtr& cam
 
   return vo;
 }
+
+#ifdef SVO_LOOP_CLOSING
+namespace {
+MapAlignmentOptions loadMapAlignmentOptions(rclcpp::Node& pnh)
+{
+  MapAlignmentOptions o;
+  o.ransac3d_inlier_percent = schurvins::param<double>(pnh, "ransac3d_inlier_percent", 40.0);
+  o.ransac3d_min_pts = schurvins::param<int>(pnh, "ransac3d_min_pts", 8);
+  return o;
+}
+
+LoopClosureOptions loadLoopClosureOptions(rclcpp::Node& pnh)
+{
+  LoopClosureOptions o;
+  o.runlc = schurvins::param<bool>(pnh, "runlc", false);
+  o.voc_name = schurvins::param<std::string>(pnh, "voc_name", "test");
+  o.voc_path = schurvins::param<std::string>(pnh, "voc_path", "");
+  o.alpha = schurvins::param<double>(pnh, "alpha", 40.0);
+  o.beta = schurvins::param<double>(pnh, "beta", 20.0);
+  o.ignored_past_frames = schurvins::param<int>(pnh, "frames_to_ignore", 5);
+  o.scale_ret_app = schurvins::param<std::string>(pnh, "scale_retrieval_approach", "None");
+  o.global_map_type = schurvins::param<std::string>(pnh, "global_map_type", "BuiltInPoseGraph");
+  o.bowthresh = schurvins::param<double>(pnh, "bow_thresh", 0.6);
+  o.gv_3d_inlier_thresh = schurvins::param<double>(pnh, "gv_3d_inlier_thresh", 0.4);
+  o.min_num_3d = schurvins::param<int>(pnh, "min_num_3d", 4);
+  o.orb_dist_thresh = static_cast<int>(schurvins::param<double>(pnh, "orb_dist_thresh", 32.0));
+  o.gv_2d_match_thresh = schurvins::param<double>(pnh, "gv_2d_match_thresh", 0.10);
+  o.use_opengv = schurvins::param<bool>(pnh, "use_opengv", false);
+  o.enable_image_logging = schurvins::param<bool>(pnh, "enable_image_logging", false);
+  o.image_log_base_path = schurvins::param<std::string>(pnh, "image_log_base_path", "/home/hcfly/loopclosing_imgs/");
+  o.proximity_dist_ratio = schurvins::param<double>(pnh, "proximity_dist_ratio", 0.01);
+  o.proximity_offset = schurvins::param<double>(pnh, "proximity_offset", 0.1);
+  o.force_correction_dist_thresh_meter =
+      schurvins::param<double>(pnh, "force_correction_dist_thresh_meter", 0.1);
+  return o;
+}
+}  // namespace
+
+LoopClosingPtr getLoopClosingModule(rclcpp::Node& pnh, const CameraBundlePtr& cam)
+{
+  CameraBundle::Ptr ncam = (cam) ? cam : loadCameraFromYaml(pnh);
+  LoopClosureOptions lc_options = loadLoopClosureOptions(pnh);
+  LoopClosingPtr lc = std::make_shared<LoopClosing>(lc_options, ncam);
+  lc->map_alignment_se3_ = std::make_shared<MapAlignmentSE3>(loadMapAlignmentOptions(pnh));
+  return lc;
+}
+#endif
 
 } // namespace factory
 } // namespace svo

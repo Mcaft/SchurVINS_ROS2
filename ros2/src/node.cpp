@@ -37,7 +37,7 @@ class StereoNode : public rclcpp::Node {
     if (calib.empty()) throw std::runtime_error("calib_file is required; use euroc_vio_stereo.launch.py");
     if (!std::filesystem::is_regular_file(calib)) throw std::runtime_error("Calibration file does not exist: " + calib);
     if (!param<bool>(*this, "use_imu", true)) throw std::runtime_error("SchurVINS requires use_imu=true");
-    for (const auto* option : {"runlc", "use_ceres_backend", "use_global_map"})
+    for (const auto* option : {"use_ceres_backend", "use_global_map"})
       if (param<bool>(*this, option, false)) throw std::runtime_error(std::string(option) + " is not ported to ROS 2");
     world_ = param<std::string>(*this, "world_frame", "world");
     body_ = param<std::string>(*this, "body_frame", "imu");
@@ -114,6 +114,14 @@ class StereoNode : public rclcpp::Node {
     imu_->imu_calib_.delay_imu_cam = 0.0;
     RCLCPP_INFO(get_logger(), "Camera-to-IMU timestamp correction: %+.9f s (applied once)", -camera_imu_delay_ns_ * 1e-9);
     vo_->setImuHandler(imu_);
+#ifdef SVO_LOOP_CLOSING
+    if (param<bool>(*this, "runlc", false))
+    {
+      vo_->lc_ = svo::factory::getLoopClosingModule(*this, vo_->getNCamera());
+      RCLCPP_INFO(get_logger(), "Loop closing enabled (voc: %s)",
+                  param<std::string>(*this, "voc_name", "").c_str());
+    }
+#endif
     vo_->start();
   }
   void resetPipeline() {

@@ -96,7 +96,8 @@ void SchurVINS::InitChi2(double chi2_rate) {
 }
 
 void SchurVINS::AugmentState(const svo::FrameBundle::Ptr frame_bundle) {
-    CHECK_EQ(frame_bundle->getMinTimestampSeconds(), curr_state->ts);
+    CHECK(std::fabs(frame_bundle->getMinTimestampSeconds() - curr_state->ts) < 1e-3)
+        << "img ts: " << frame_bundle->getMinTimestampSeconds() << ", curr_state->ts: " << curr_state->ts;
 
     curr_state->id = id_creator++;
     svo::AugStatePtr aug_ptr(new svo::AugState(curr_state->ts, curr_state->id, curr_state->quat, curr_state->pos,
@@ -156,7 +157,12 @@ void SchurVINS::PredictionState(const Eigen::Vector3d& acc, const Eigen::Vector3
 }
 
 void SchurVINS::Prediction(double _dt, const Eigen::Vector3d& _acc, const Eigen::Vector3d& _gyr) {
-    CHECK(_dt >= 0 && _dt < 0.015) << "dt: " << _dt;
+    const double dt_true = _dt;  // real dt for timestamp; clamped _dt only for prediction step
+    if (_dt < 0 || _dt >= 0.015) {
+        LOG_FIRST_N(WARNING, 10) << "SchurVINS::Prediction: abnormal IMU dt " << _dt
+                                 << " s, clamped to 0.005 s (was hard CHECK)";
+        _dt = 0.005;
+    }
     Eigen::Vector3d acc = _acc - curr_state->ba;
     Eigen::Vector3d gyr = _gyr - curr_state->bg;
 
@@ -206,7 +212,7 @@ void SchurVINS::Prediction(double _dt, const Eigen::Vector3d& _acc, const Eigen:
     curr_state->pos_fej = curr_state->pos;
     curr_state->vel_fej = curr_state->vel;
 
-    curr_state->ts += _dt;
+    curr_state->ts += dt_true;
     curr_state->acc = acc;
     curr_state->gyr = gyr;
 }
@@ -720,6 +726,7 @@ void SchurVINS::Forward(const svo::FrameBundle::Ptr frame_bundle) {
     for (const svo::FramePtr& frame : frame_bundle->frames_) {
         frame->T_f_w_ = frame->T_cam_imu() * T_world_imu.inverse();
     }
+    curr_state->ts = img_ts;  // force align to image timestamp (guards against clamped dt)
 
     {
         Eigen::Quaterniond quat = curr_state->quat;

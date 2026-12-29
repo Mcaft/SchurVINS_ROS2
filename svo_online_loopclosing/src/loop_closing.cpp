@@ -65,8 +65,25 @@ LoopClosing::LoopClosing(const LoopClosureOptions& loopclosure_options,
 
   CHECK_GE(options_.ignored_past_frames, 0);
 
-  int sys =
-      system(("exec rm -r " + options_.image_log_base_path + "*").c_str());
+  // DISABLED BY ROS2 PORT: upstream unconditionally runs
+  //   system("exec rm -r " + image_log_base_path + "*")
+  // and image_log_base_path defaults to "/home/" -> it wiped /home/* on every
+  // LoopClosing construction (2026-12-18 18:43 and 2026-12-21 11:49 incidents).
+  // Only allow a non-dangerous, dedicated directory if image logging is enabled.
+  if (options_.enable_image_logging)
+  {
+    const std::string& p = options_.image_log_base_path;
+    if (p.size() > 1 && p != "/home/" && p.find("/home/hcfly/") == 0)
+    {
+      int sys = system(("exec rm -r " + p + "*").c_str());
+      (void)sys;
+    }
+    else
+    {
+      LOG(WARNING) << "Refusing to rm image_log_base_path='" << p
+                   << "' (unsafe); set it to /home/hcfly/loopclosing_imgs/";
+    }
+  }
 }
 
 LoopClosing::~LoopClosing()
